@@ -15,7 +15,8 @@ static const char *TAG = "board";
 /* Pin order: UART TX, RX, LED TX, LED RX, LED active-high, HALT.
  * UART1 to grblHAL. Shell is USB Serial/JTAG. Avoid GPIO33-37 on octal-PSRAM S3. */
 static const bridge_board_t kBoards[] = {
-    { "mini1", "Modulus", "ESP32-S3-MINI-1 handwheel", 8, 9, 45, 46, 1, 37, 48 },
+    /* Expatria handwheel module: red/green LEDs on IO45/IO46, no WS2812. */
+    { "mini1", "Modulus", "ESP32-S3-MINI-1 handwheel", 8, 9, 45, 46, 1, 37, -1 },
     { "ws-s3-zero", "Waveshare", "ESP32-S3-Zero (SKU 25081 / 33879)", 43, 44, -1, -1, 1, 1, -1 },
     { "s3-supermini", "Generic", "ESP32-S3 Super Mini", 43, 44, -1, -1, 1, 1, 48 },
     { "qtpy-s3", "Adafruit", "QT Py ESP32-S3 (no PSRAM)", 5, 16, -1, -1, 1, 8, -1 },

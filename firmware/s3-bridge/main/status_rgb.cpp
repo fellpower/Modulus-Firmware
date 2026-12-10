@@ -1,4 +1,8 @@
 #include "status_rgb.h"
+#include "sdkconfig.h"
+
+#if CONFIG_S3_BRIDGE_STATUS_RGB
+
 #include "bridge_board.h"
 #include "espnow_link.h"
 #include "uart_bridge.h"
@@ -103,3 +107,13 @@ void status_rgb_start()
     (void)xTaskCreatePinnedToCore(status_task, "status_rgb", 3072,
                                   nullptr, 3, nullptr, 1);
 }
+
+#else /* !CONFIG_S3_BRIDGE_STATUS_RGB */
+
+/* No WS2812 on this build (e.g. Expatria mini1 module): the red/green GPIO
+ * activity LEDs in uart_bridge.cpp are the only indicators. Keep the API so
+ * main.cpp needs no conditionals. */
+void status_rgb_start() {}
+void status_rgb_mark_runtime_ready() {}
+
+#endif /* CONFIG_S3_BRIDGE_STATUS_RGB */

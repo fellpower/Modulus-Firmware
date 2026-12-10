@@ -26,4 +26,15 @@ menu "Modulus S3 bridge board"
 
     endchoice
 
+    config S3_BRIDGE_STATUS_RGB
+        bool "Drive an onboard WS2812 status LED"
+        default n if S3_BRIDGE_BOARD_MINI1
+        default y
+        help
+            Enables the WS2812 link-status LED on boards whose profile has an
+            rgb_gpio. The Modulus/Expatria ESP32-S3-MINI-1 module has no RGB
+            LED and uses its red/green GPIO LEDs (IO45/IO46) for TX/RX
+            activity instead, so this is off by default for that board.
+            When disabled, no RMT/led_strip driver is started.
+
 endmenu
