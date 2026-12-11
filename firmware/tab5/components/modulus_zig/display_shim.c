@@ -527,6 +527,13 @@ void modulus_display_note_user_activity(void)
     }
 }
 
+bool modulus_display_note_touch_activity(void)
+{
+    const bool woke_display = s_sleeping || s_dimmed;
+    modulus_display_note_user_activity();
+    return woke_display;
+}
+
 bool modulus_display_is_sleeping(void)
 {
     return s_sleeping;

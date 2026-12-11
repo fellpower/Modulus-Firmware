@@ -16,7 +16,7 @@
 
 # Modulus Firmware
 
-**Version:** 3.1.6-ota<br>
+**Version:** 3.1.8-ota<br>
 **Author:** D. McLean / BufferRoot  
 **Platform:** M5Stack Tab5 (ESP32-P4 + ESP32-C6)  
 **Stack:** Zig 0.16 + ESP-IDF 6  
@@ -221,35 +221,60 @@ LICENSE              MIT
 Download the firmware from the [latest GitHub release](https://github.com/fellpower/Modulus-Firmware/releases/latest).
 The Releases tab always contains the current installation files and checksums.
 
-### Full images and app images
+### v3.1.8 release files
 
-- A **full image** contains everything required for a clean wired installation
-  and clears old settings. Flash it at address `0x0`.
-- Select `modulus-tab5-full.bin` for Tab5.
-- Select `modulus-s3-generic-full.bin` or `modulus-s3-xiao-full.bin` for the
-  matching S3 board.
-- An S3 **OTA image** is used for subsequent updates from the Tab5 S3 update menu.
+This release provides firmware for the **M5Stack Tab5 (ESP32-P4)**, the
+**generic ESP32-S3 DevKit bridge**, and the **Seeed Studio XIAO ESP32-S3 bridge**.
+The paired `full` and `app`/`ota` images have different purposes:
 
-### Initial installation
+| File | Hardware and use |
+|------|------------------|
+| `modulus-tab5-full.bin` | Tab5 P4 clean USB installation/recovery, write at `0x0`; replaces the bootloader, partition table and app, and clears stored P4 settings in the included range. |
+| `modulus-tab5-app.bin` | Tab5 P4 application update over USB at `0x10000` on the existing release partition table; keeps NVS settings and pairing data. |
+| `modulus-s3-generic-full.bin` | Generic ESP32-S3 DevKit bridge first installation/recovery over USB at `0x0`; use only on the generic DevKit profile. |
+| `modulus-s3-generic-ota.bin` | Generic ESP32-S3 DevKit app image for **M Panel → S3 Update** after its OTA partition layout is installed. |
+| `modulus-s3-xiao-full.bin` | XIAO ESP32-S3 bridge first installation/recovery over USB at `0x0`; use only on the XIAO profile. |
+| `modulus-s3-xiao-ota.bin` | XIAO ESP32-S3 app image for **M Panel → S3 Update** after the one-time full USB installation. |
 
-Connect the target through its normal USB port and write the matching single
-full BIN at address `0x0`. This installs the complete bootloader, partition table,
-and application. Example for a XIAO S3:
+The full S3 images contain the bootloader, partition table, initial OTA metadata
+and app. Their padded image range overwrites NVS; plan to configure and pair the
+bridge again after a full flash. S3 `ota` files contain only the application and
+retain the existing NVS and pairing data. **Never upload a `full` image through
+an OTA menu.**
 
-```powershell
-python -m esptool --chip esp32s3 -p COM8 erase-flash
-python -m esptool --chip esp32s3 -p COM8 write-flash 0x0 modulus-s3-xiao-full.bin
-```
+### Installation and update order
 
-Replace COM8 with the actual port. Use the generic full image for a generic S3.
-See `FLASH-README.md` in the release for the complete Tab5 and S3 commands.
+1. Stop the CNC and keep its hardware E-Stop available. Download only the image
+   for the exact target board and verify it against `SHA256SUMS.txt`.
+2. Install/update the **Tab5 P4 first**. For a clean installation/recovery, use
+   `modulus-tab5-full.bin` over USB at `0x0`. For a normal update with the
+   existing release partition table, write only `modulus-tab5-app.bin` at
+   `0x10000`; do not erase the flash. This P4 version provides the S3 updater.
+3. For a new S3 bridge, connect its USB serial port and write the matching
+   `modulus-s3-*-full.bin` at `0x0` once. For the generic DevKit use
+   `--chip esp32s3` and its USB-UART port; for the XIAO use its USB serial/JTAG
+   port. A full install resets bridge settings and ESP-NOW pairing data.
+4. For subsequent S3 updates, copy exactly one matching
+   `modulus-s3-*-ota.bin` to the root of a FAT-formatted USB-A drive connected to
+   the Tab5. In **M Panel → S3 Update**, select **Refresh USB → Check S3 image →
+   Flash S3**. Wait for successful completion, then select **Restart S3**. The
+   OTA application write preserves bridge NVS/pairing data. Ensure the saved S3
+   MAC address and radio channel match under **Settings → Wireless** if needed.
 
-### Later XIAO S3 updates
+USB commands, port selection and checksums are also included in `FLASH-README.md`
+and `SHA256SUMS.txt` in the release. A full image is for first installation or
+recovery; use the app/OTA image for routine updates to preserve settings.
 
-Copy the matching `modulus-s3-*-ota.bin` from the latest release to the USB stick root. Open
-**M Panel → S3 → Firmware Update**, then **Refresh USB → Check S3 image → Flash S3**.
-After successful verification select **Restart S3**. Set matching S3 MAC/channel
-under Settings → Wireless if required.
+### Changes and known limitations in v3.1.8
+
+- Adds theme-correct colors to Device Management, board-aware S3 UART pin
+  selection, and XIAO D-pin labels in UART settings.
+- Improves S3 UART configuration and ESP-NOW lifecycle handling.
+- Prevents the touch contact that wakes a sleeping/dimmed Tab5 display from
+  being passed to the UI; the complete contact is suppressed until release.
+- Reports of uneven MPG jogging by direction remain under investigation. This
+  release does not change encoder counting or jog-distance calculations; verify
+  motion with the machine safely disabled before production use.
 
 ### S3 RGB status LED
 
@@ -333,7 +358,7 @@ Mechanical files: [`cad/`](cad/) · Wiring / schematics: [`schematics/`](schemat
 
 [Nach oben: English](#modulus-firmware) · **Deutsch**
 
-**Release:** v3.1.6-ota · **Branch:** `feature/tab5-ota` · **Lizenz:** [MIT](LICENSE)
+**Release:** v3.1.8-ota · **Branch:** `feature/tab5-ota` · **Lizenz:** [MIT](LICENSE)
 
 **Community-Diskussion:** Im [Modulus-Thread auf Discord](https://discord.com/channels/648972213734604807/1540534494921105419) könnt ihr Fragen, Feedback und Erfahrungen zum Aufbau teilen.
 

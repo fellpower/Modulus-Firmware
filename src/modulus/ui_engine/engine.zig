@@ -9810,7 +9810,7 @@ test "M-Panel and Device Management use every selectable light and dark theme" {
                 try std.testing.expectEqual(theme.on_surface.toU16(), logical.get(off.x + 176, off.y + 186).toU16());
 
                 const devices = m_panel_update_hub.paint(&logical, theme, true, true, true, true, "2.11.4", "3.1.4", "3.1.4", true, 1);
-                try std.testing.expectEqual(theme.scrim.toU16(), logical.get(0, 0).toU16());
+                try std.testing.expectEqual(theme.elev(3).toU16(), logical.get(0, 0).toU16());
                 try std.testing.expectEqual(theme.elev(3).toU16(), logical.get(600, 82).toU16());
                 try std.testing.expectEqual(theme.surface_container.toU16(), logical.get(devices.cards[0].x + 28, devices.cards[0].y + 28).toU16());
                 try std.testing.expectEqual(theme.secondary_container.toU16(), logical.get(devices.targets[0].x + 28, devices.targets[0].y + 28).toU16());

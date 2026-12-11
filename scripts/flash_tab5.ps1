@@ -8,6 +8,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# Keep ESP-IDF component resolution offline and reproducible for this process.
+$env:IDF_COMPONENT_CHECK_NEW_VERSION = "0"
 $RepoRoot = (Resolve-Path (Split-Path -Parent $PSScriptRoot)).Path
 Write-Host "==> Workspace: $RepoRoot"
 if ($RepoRoot -match 'Modulus Firmware') {

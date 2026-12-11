@@ -13,6 +13,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# Keep ESP-IDF component resolution offline and reproducible for this process.
+$env:IDF_COMPONENT_CHECK_NEW_VERSION = "0"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $S3Dir = Join-Path $RepoRoot "firmware\s3-bridge"
 

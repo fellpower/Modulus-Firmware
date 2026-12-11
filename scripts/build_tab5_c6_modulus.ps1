@@ -11,6 +11,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+# Keep ESP-IDF component resolution offline and reproducible for this process.
+$env:IDF_COMPONENT_CHECK_NEW_VERSION = "0"
 $Root = Split-Path -Parent $PSScriptRoot
 $Tab5Dir = Join-Path $Root "firmware\tab5"
 $C6Dir = Join-Path $Root "firmware\tab5-c6"

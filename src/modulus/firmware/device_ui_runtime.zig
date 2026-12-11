@@ -7,6 +7,7 @@ const Engine = ui_engine.engine.Engine;
 const fb = ui_engine.fb;
 const dashboard = ui_engine.dashboard;
 const dro_widget = ui_engine.dro_widget;
+const WakeTouchGate = @import("../ui_engine/wake_touch_gate.zig").WakeTouchGate;
 const device_runtime = @import("device_runtime.zig");
 const device_ui_bridge = @import("device_ui_bridge.zig");
 const CncStatus = @import("../ui/device_ui.zig").CncStatus;
@@ -30,6 +31,7 @@ const cap_spiram: u32 = 1 << 10;
 extern "c" fn heap_caps_aligned_alloc(alignment: usize, size: usize, caps: u32) callconv(.c) ?*anyopaque;
 extern "c" fn heap_caps_free(ptr: ?*anyopaque) callconv(.c) void;
 extern "c" fn modulus_touch_poll_for_zig(x: *i32, y: *i32, pressed: *c_int) callconv(.c) void;
+extern "c" fn modulus_display_note_touch_activity() callconv(.c) c_int;
 extern "c" fn esp_timer_get_time() callconv(.c) i64;
 extern "c" fn modulus_audio_play_ui(sound_id: u8) callconv(.c) void;
 extern "c" fn modulus_ppa_init_zi() callconv(.c) c_int;
@@ -130,6 +132,7 @@ const psram_allocator: std.mem.Allocator = .{
 
 var g_eng: ?*Engine = null;
 var g_was_pressed: bool = false;
+var g_wake_touch_gate: WakeTouchGate = .{};
 var g_down_x: i32 = 0;
 var g_down_y: i32 = 0;
 var g_last_x: i32 = 0;
@@ -192,8 +195,21 @@ fn feedTouch(eng: *Engine, dispatch_ui: bool) void {
     modulus_touch_poll_for_zig(&x, &y, &pressed_i);
     const pressed = pressed_i != 0;
 
+    // The contact that wakes a dark display is consumed through its release.
+    // This guard precedes all pointer down/drag/up and click dispatch.
+    if (g_wake_touch_gate.consume(pressed)) return;
+
     if (pressed) {
-        device_ui_bridge.noteUserActivity();
+        const woke_display = if (!g_was_pressed)
+            modulus_display_note_touch_activity() != 0
+        else blk: {
+            device_ui_bridge.noteUserActivity();
+            break :blk false;
+        };
+        if (woke_display) {
+            g_wake_touch_gate.suppressUntilRelease();
+            return;
+        }
         if (!g_was_pressed) {
             g_down_x = x;
             g_down_y = y;

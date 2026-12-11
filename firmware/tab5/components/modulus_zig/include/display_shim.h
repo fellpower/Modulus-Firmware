@@ -26,6 +26,8 @@ void modulus_display_set_timeouts(uint16_t dim_sec, uint16_t sleep_sec);
 void modulus_display_start_activity_monitor(void);
 void modulus_display_refresh_activity_monitor(void);
 void modulus_display_note_user_activity(void);
+/* Returns true when this touch woke a sleeping or dimmed display. */
+bool modulus_display_note_touch_activity(void);
 bool modulus_display_is_sleeping(void);
 bool modulus_display_wake_hold_active(void);
 int64_t modulus_display_sleep_start_us(void);
