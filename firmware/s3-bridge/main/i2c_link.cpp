@@ -278,7 +278,9 @@ void i2c_link_init(void)
     gpio_set_level(static_cast<gpio_num_t>(s_kpstr), 1);
 
     xTaskCreatePinnedToCore(tx_task, "i2c_tx", 3072, nullptr, 9, &s_tx_task, 1);
-    xTaskCreatePinnedToCore(rx_task, "i2c_rx", 4096, nullptr, 8, nullptr, 1);
+    /* i2c_rx: 512 B batch + frame + espnow_queue_to_tab5 (1.5 KB packet) +
+     * console tap / ESP-NOW ACK send. 4 KB overflowed under a running job. */
+    xTaskCreatePinnedToCore(rx_task, "i2c_rx", 8192, nullptr, 8, nullptr, 1);
 
     i2c_slave_config_t cfg = {};
     cfg.i2c_port = -1;
