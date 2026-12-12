@@ -309,6 +309,18 @@ void i2c_link_init(void)
 
     ESP_LOGI(TAG, "I2C device 0x%02X SDA=GPIO%d SCL=GPIO%d KPSTR=GPIO%d",
              CONFIG_S3_BRIDGE_I2C_ADDR, s_sda, s_scl, s_kpstr);
+
+    /* Announce: assert KPSTR once with nothing queued, so grblHAL reads an
+     * empty frame (COUNT 0). grblHAL only writes to the I2C stream while it
+     * considers the device connected, and that is set by a successful
+     * transfer: without this, after a module reset grblHAL stays silent
+     * until the pendant sends something. tx_task releases KPSTR again. */
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (!s_kpstr_low.load(std::memory_order_relaxed)) {
+        (void)i2c_slave_reset_tx_fifo(s_dev);
+        kpstr_set_locked(true);
+    }
+    xSemaphoreGive(s_lock);
 }
 
 bool i2c_link_self_check(void)

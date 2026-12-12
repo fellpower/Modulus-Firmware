@@ -5,7 +5,8 @@
  *   reads 32-byte frames: [hdr][31 data], hdr bits 0-4 = COUNT, bit 5 = SEQ
  *   (toggled for every new frame), bit 6 = HALT (always 0 for now: HALT is not
  *   driven on the I2C link), bit 7 = MORE data waiting. Realtime bytes go ahead
- *   of line data.
+ *   of line data. At start-up KPSTR is asserted once with nothing queued
+ *   (an empty frame, COUNT 0) to announce the device to grblHAL.
  * grblHAL -> module: grblHAL writes [COUNT][data...], COUNT 1-31.
  *   A single byte [0] (COUNT 0) is a repeat request, sent by grblHAL after a
  *   failed read: the next read returns the last frame again (same SEQ).
