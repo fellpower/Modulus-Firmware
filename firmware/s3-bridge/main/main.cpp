@@ -53,7 +53,9 @@ static std::atomic<bool> s_passthrough{false};
 extern "C" void host_link_console_tap(const uint8_t* data, size_t len)
 {
     if (!s_passthrough.load(std::memory_order_relaxed) || !data || len == 0) return;
-    (void)usb_serial_jtag_write_bytes(data, len, pdMS_TO_TICKS(20));
+    /* Called from the host link's receive task: never wait on USB. If the PC
+     * is not reading, the copy is dropped so grblHAL and the Tab5 never stall. */
+    (void)usb_serial_jtag_write_bytes(data, len, 0);
 }
 
 #if CONFIG_S3_BRIDGE_HOST_I2C
