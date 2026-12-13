@@ -1,5 +1,6 @@
 #include "halt_gpio.h"
 #include "bridge_board.h"
+#include "sdkconfig.h"
 
 #include <atomic>
 
@@ -10,16 +11,35 @@ static const char *TAG = "halt_gpio";
 static std::atomic<bool> s_asserted{false};
 static int s_pin = -1;
 
-static void configure_pin(int pin)
+/*
+ * HALT_host is active LOW. It is left as an input while released, so the
+ * host's pull-up holds it high and the pin is never driven at boot: setting
+ * it up as an output first drove the reset default (low) for a moment, which
+ * grblHAL saw as a HALT. Only asserting turns the output on.
+ */
+static void release_pin(int pin)
 {
     gpio_config_t io = {};
     io.pin_bit_mask = (1ULL << pin);
-    io.mode         = GPIO_MODE_OUTPUT;
-    io.pull_up_en   = GPIO_PULLUP_DISABLE;
+    io.mode         = GPIO_MODE_INPUT;
+    io.pull_up_en   = GPIO_PULLUP_ENABLE;   /* weak; the host provides the real pull-up */
     io.pull_down_en = GPIO_PULLDOWN_DISABLE;
     io.intr_type    = GPIO_INTR_DISABLE;
     gpio_config(&io);
-    gpio_set_level(static_cast<gpio_num_t>(pin), s_asserted.load() ? 0 : 1);
+}
+
+static void assert_pin(int pin)
+{
+    /* Level first, then the driver, so the pin goes straight from released to low. */
+    gpio_set_level(static_cast<gpio_num_t>(pin), 0);
+    gpio_set_direction(static_cast<gpio_num_t>(pin), GPIO_MODE_OUTPUT);
+}
+
+static void apply(int pin, bool assert)
+{
+    if (pin < 0) return;
+    if (assert) assert_pin(pin);
+    else release_pin(pin);
 }
 
 void halt_gpio_init(void)
@@ -33,15 +53,16 @@ void halt_gpio_rebind(int pin)
         gpio_reset_pin(static_cast<gpio_num_t>(s_pin));
     }
     s_pin = pin;
-    configure_pin(s_pin);
-    ESP_LOGI(TAG, "HALT_host on GPIO%d (active LOW)", s_pin);
+    apply(s_pin, s_asserted.load());
+    ESP_LOGI(TAG, "HALT_host on GPIO%d (active LOW, input while released)", s_pin);
 }
 
 void halt_gpio_set(bool assert)
 {
+    /* Driven by the Tab5's HALT on/off ESP-NOW packets on every link. The pin
+     * stays an input until a HALT-on packet actually arrives. */
     s_asserted.store(assert, std::memory_order_relaxed);
-    if (s_pin < 0) return;
-    gpio_set_level(static_cast<gpio_num_t>(s_pin), assert ? 0 : 1);
+    apply(s_pin, assert);
 }
 
 bool halt_gpio_is_asserted(void)

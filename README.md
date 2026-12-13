@@ -110,7 +110,7 @@ the hardware test.
           │ ESP-NOW
           ▼
 ┌───────────────────┐
-│ ESP32-S3 bridge   │ ── UART ──► CNC controller (e.g. grblHAL)
+│ ESP32-S3 bridge   │ ── UART/I2C ──► CNC controller (e.g. grblHAL)
 └───────────────────┘
 ```
 
@@ -119,7 +119,7 @@ the hardware test.
 | **P4** | Core 0 = UI · Core 1 = heap-free ~100 Hz MPG / envelope / streams |
 | **C6** | Wi-Fi 6, BLE, ESP-NOW only (never Zigbee-exclusive builds) |
 | **NanoH2** | Zigbee coordinator @ 460800 baud UART — vacuums, lights, fans |
-| **S3 bridge** | Cabinet ESP-NOW → UART to controller |
+| **S3 bridge** | Cabinet ESP-NOW → UART or I2C to controller |
 
 **Why Zig:** no GC. Core 1 never touches the allocator, so a heavy Core 0 frame cannot stall the handwheel. Error unions + `defer` for deterministic transport cleanup. Zig owns state/jog/ABI (`src/modulus/`); C shims own IDF/BSP/LVGL.
 
@@ -170,7 +170,7 @@ the hardware test.
 
 | Transport | Path | Status |
 |-----------|------|--------|
-| ESP-NOW | C6 → air → S3 → UART | ✅ |
+| ESP-NOW | C6 → air → S3 → UART / I2C | ✅ |
 | RS-485 | UART1 TX20 / RX21 / DE34 | 🔧 |
 | USB serial | Direct USB / UART | 🔧 |
 | WebSocket | C6 Wi-Fi | 🔧 |
@@ -205,7 +205,7 @@ src/modulus/         Zig: state, jog math, cnc_proto, envelope, ABI
 firmware/tab5/       P4 app: IDF/BSP/LVGL C shims + modulus_zig
 firmware/tab5-c6/    C6 ESP-Hosted wireless slave
 firmware/nanoh2/     H2 Zigbee coordinator (ZBOSS)
-firmware/s3-bridge/  ESP-NOW → UART bridge
+firmware/s3-bridge/  ESP-NOW → grblHAL bridge (UART or I2C)
 cad/                 STL + CAD (enclosure / mounts)
 schematics/          Schematics + wiring diagrams
 assets/              README media (hero image)
@@ -289,8 +289,8 @@ recovery; use the app/OTA image for routine updates to preserve settings.
 
 The S3 bridge does **not** interpret the CNC machine state. In particular,
 cyan/blue-green activity while the controller is in an alarm state only means
-that UART data is being transferred. It is not an S3 alarm indication. The LED
-returns to solid green when the link is connected and no UART traffic is active.
+that data is moving to or from the controller. It is not an S3 alarm indication. The LED
+returns to solid green when the link is connected and no controller traffic is active.
 
 ---
 

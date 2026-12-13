@@ -1,7 +1,8 @@
 #include "s3_ota.h"
 #include "s3_ota_protocol.h"
 #include "bridge_board.h"
-#include "uart_bridge.h"
+#include "host_link.h"
+#include "sdkconfig.h"
 
 #include <cstdio>
 #include <cstring>
@@ -37,6 +38,8 @@ static uint32_t s_last_payload_crc;
 static uint16_t s_last_payload_len;
 static bool s_active;
 
+#if !CONFIG_S3_BRIDGE_HOST_I2C
+/* Tab5 UART-link configuration (UART host link builds only). */
 static bool baud_valid(uint32_t baud)
 {
     return baud == 115200 || baud == 230400 || baud == 460800 || baud == 921600;
@@ -91,6 +94,7 @@ static void uart_gpio_masks(uint64_t *tx_mask, uint64_t *rx_mask)
     if (tx_mask) *tx_mask = tx;
     if (rx_mask) *rx_mask = rx;
 }
+#endif
 
 static void reset_session(bool abort_flash)
 {
@@ -122,12 +126,18 @@ static void send_reply(const uint8_t mac[6], const mod_s3_ota_packet_t *request,
     reply.status = status;
     const esp_app_desc_t *desc = esp_app_get_description();
     if (desc) snprintf(reply.app_version, sizeof(reply.app_version), "%s", desc->version);
-    reply.capabilities = MOD_S3_CAP_UART_CONFIG | MOD_S3_CAP_UART_TEST;
-    reply.uart_tx_gpio = (int8_t)uart_bridge_tx_gpio();
-    reply.uart_rx_gpio = (int8_t)uart_bridge_rx_gpio();
-    reply.uart_baud = uart_bridge_baud();
-    reply.uart_test_result = test_result;
+    reply.uart_test_result = test_result;   /* host link test, either link */
     packet.payload_len = offsetof(mod_s3_ota_reply_t, board_profile_id);
+#if CONFIG_S3_BRIDGE_HOST_I2C
+    /* No UART config on the I2C link: the Tab5 hides its UART settings. */
+    reply.capabilities = MOD_S3_CAP_UART_TEST;
+    reply.uart_tx_gpio = -1;
+    reply.uart_rx_gpio = -1;
+#else
+    reply.capabilities = MOD_S3_CAP_UART_CONFIG | MOD_S3_CAP_UART_TEST;
+    reply.uart_tx_gpio = (int8_t)uart_link_tx_gpio();
+    reply.uart_rx_gpio = (int8_t)uart_link_rx_gpio();
+    reply.uart_baud = uart_link_baud();
     if (request->type == MOD_S3_CTRL_GET_UART || request->type == MOD_S3_CTRL_SET_UART) {
         uint64_t tx_mask = 0;
         uint64_t rx_mask = 0;
@@ -137,6 +147,7 @@ static void send_reply(const uint8_t mac[6], const mod_s3_ota_packet_t *request,
         reply.uart_rx_gpio_mask = rx_mask;
         packet.payload_len = sizeof(reply);
     }
+#endif
     memcpy(packet.payload, &reply, sizeof(reply));
     (void)s_send(mac, reinterpret_cast<const uint8_t *>(&packet),
                  MOD_S3_OTA_HEADER_SIZE + packet.payload_len);
@@ -247,6 +258,12 @@ static void ota_worker(void *)
             send_reply(item.mac, packet, MOD_S3_OTA_OK, MOD_S3_UART_TEST_NOT_RUN);
             xTaskCreate(reboot_task, "s3_reboot", 2048, nullptr, 4, nullptr);
             continue;
+#if CONFIG_S3_BRIDGE_HOST_I2C
+        case MOD_S3_CTRL_GET_UART:
+        case MOD_S3_CTRL_SET_UART:
+            status = MOD_S3_OTA_BAD_PACKET;   /* no UART link in this build */
+            break;
+#else
         case MOD_S3_CTRL_GET_UART:
             break;
         case MOD_S3_CTRL_SET_UART: {
@@ -260,12 +277,13 @@ static void ota_worker(void *)
                 status = MOD_S3_OTA_BAD_CONFIG;
                 break;
             }
-            if (!uart_bridge_reinit(cfg.baud, cfg.tx_gpio, cfg.rx_gpio))
+            if (!uart_link_reinit(cfg.baud, cfg.tx_gpio, cfg.rx_gpio))
                 status = MOD_S3_OTA_NVS_ERROR;
             break;
         }
-        case MOD_S3_CTRL_TEST_UART:
-            test_result = static_cast<mod_s3_uart_test_result_t>(uart_bridge_test_grbl(1500));
+#endif
+        case MOD_S3_CTRL_TEST_UART:   /* tests whichever host link is built in */
+            test_result = static_cast<mod_s3_uart_test_result_t>(host_link_test_grbl(1500));
             break;
         default:
             status = MOD_S3_OTA_BAD_PACKET;
@@ -291,7 +309,7 @@ bool s3_ota_try_handle(const uint8_t src_mac[6], const uint8_t *data, size_t len
     if (packet->magic != MOD_S3_OTA_MAGIC) return false;
     if (packet->version != MOD_S3_OTA_VERSION || packet->payload_len > MOD_S3_OTA_DATA_MAX ||
         len != MOD_S3_OTA_HEADER_SIZE + packet->payload_len) {
-        return true; /* OTA magic: consume malformed control traffic, never forward to CNC UART. */
+        return true; /* OTA magic: consume malformed control traffic, never forward to grblHAL. */
     }
     ota_queue_item_t item = {};
     memcpy(item.mac, src_mac, 6);

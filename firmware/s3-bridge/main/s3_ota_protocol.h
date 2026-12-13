@@ -4,7 +4,7 @@
 #include <stdint.h>
 
 /* Private Modulus S3 OTA control plane carried inside ESP-NOW payloads.
- * The magic keeps firmware traffic separate from transparent CNC UART data. */
+ * The magic keeps firmware traffic separate from transparent grblHAL data. */
 #define MOD_S3_OTA_MAGIC        0x53334f54U /* "S3OT" */
 #define MOD_S3_OTA_VERSION      1U
 #define MOD_S3_OTA_DATA_MAX     1024U

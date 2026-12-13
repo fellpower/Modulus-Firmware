@@ -1,10 +1,11 @@
-# ESP32-S3 ESP-NOW → UART bridge for grblHAL
+# ESP32-S3 ESP-NOW → grblHAL bridge (UART or I2C host link)
 CONFIG_IDF_TARGET="esp32s3"
 
-# Field build — perf + minimal log noise (boot MAC via printf in espnow_link)
+# Field build — perf. mini1 logs at INFO (UART0 console on J2, mirrored to the
+# USB shell); the xiao/generic overlays drop back to WARN.
 CONFIG_COMPILER_OPTIMIZATION_PERF=y
 CONFIG_COMPILER_OPTIMIZATION_ASSERTIONS_DISABLE=y
-CONFIG_LOG_DEFAULT_LEVEL_WARN=y
+CONFIG_LOG_DEFAULT_LEVEL_INFO=y
 
 # CPU / flash
 CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
@@ -44,8 +45,9 @@ CONFIG_ESP_COREDUMP_MAX_TASKS_NUM=16
 CONFIG_ESP_COREDUMP_LOGS=n
 CONFIG_ESP_COREDUMP_STACK_SIZE=1792
 
-# The Modulus/DevKit profile exposes UART0 through its USB-UART bridge. This
-# keeps diagnostics available on boards whose USB socket is not native USB.
+# mini1: IDF console on UART0 (J2 header: ESP_TXD/ESP_RXD), so boot and panic
+# output is available there. The shell is on the native USB port (USB
+# Serial/JTAG) and also shows log lines. xiao overrides this to USB.
 CONFIG_ESP_CONSOLE_UART_DEFAULT=y
 CONFIG_ESP_CONSOLE_UART_BAUDRATE=115200
 CONFIG_ESP_CONSOLE_SECONDARY_NONE=y

@@ -78,6 +78,11 @@ try {
             if (-not (Test-Path "sdkconfig")) {
                 Write-Host "==> idf.py set-target esp32s3 (first build, board=$Board)"
                 idf.py @IdfDefaults set-target esp32s3
+            } elseif ($Board -eq "mini1") {
+                $cfg = Get-Content "sdkconfig" -Raw
+                if ($cfg -notmatch "CONFIG_S3_BRIDGE_BOARD_MINI1=y" -or $cfg -notmatch "CONFIG_S3_BRIDGE_HOST_I2C=y") {
+                    Write-Error "sdkconfig is not mini1 + I2C link. Run: .\scripts\build_s3_bridge.ps1 -Board mini1 -Action fullclean"
+                }
             } elseif ($Board -eq "xiao") {
                 $cfg = Get-Content "sdkconfig" -Raw
                 if ($cfg -notmatch "CONFIG_S3_BRIDGE_BOARD_XIAO=y") {
@@ -90,10 +95,10 @@ try {
                 }
             }
             idf.py @IdfDefaults build
-            $bin = Join-Path $S3Dir "build\s3_espnow_uart_bridge.bin"
+            $bin = Join-Path $S3Dir "build\modulus_s3_bridge.bin"
             if (Test-Path $bin) {
                 $bytes = (Get-Item $bin).Length
-                Write-Host ('==> s3_espnow_uart_bridge.bin 0x{0:X} ({1} bytes)' -f $bytes, $bytes)
+                Write-Host ('==> modulus_s3_bridge.bin 0x{0:X} ({1} bytes)' -f $bytes, $bytes)
             }
         }
         "flash" {
