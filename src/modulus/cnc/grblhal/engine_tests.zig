@@ -148,6 +148,31 @@ test "cnc: engine polls every 100 ms in MPG mode" {
     try testing.expectEqual(gh_session.SessionState.ready, engine.session());
 }
 
+test "cnc: engine polls every 100 ms in a tool change" {
+    var sent = std.ArrayListUnmanaged(u8).empty;
+    defer sent.deinit(testing.allocator);
+    var engine = Engine.init(test_util.appendSend(&sent, testing.allocator));
+    engine.onConnect(0);
+    engine.feed("<Tool|MPos:0.000,0.000,0.000|FS:0,0>\n", 0);
+    sent.clearRetainingCapacity();
+    engine.poll(gh_session.status_interval_mpg_ms - 1);
+    try testing.expectEqual(@as(usize, 0), countByte(sent.items, 0x80));
+    engine.poll(gh_session.status_interval_mpg_ms);
+    try testing.expectEqual(@as(usize, 1), countByte(sent.items, 0x80));
+
+    // Jogging during the tool change stays fast.
+    engine.feed("<Jog|MPos:0.000,0.000,0.000|FS:100,0>\n", 150);
+    engine.poll(150 + gh_session.status_interval_mpg_ms);
+    try testing.expectEqual(@as(usize, 2), countByte(sent.items, 0x80));
+
+    // Back to Idle: normal interval again.
+    engine.feed("<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n", 300);
+    engine.poll(300 + gh_session.status_interval_mpg_ms);
+    try testing.expectEqual(@as(usize, 2), countByte(sent.items, 0x80));
+    engine.poll(300 + gh_session.status_interval_ms);
+    try testing.expectEqual(@as(usize, 3), countByte(sent.items, 0x80));
+}
+
 test "cnc: engine setSendFn preserves session state" {
     var count_a: u32 = 0;
     var count_b: u32 = 0;

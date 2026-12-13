@@ -25,6 +25,9 @@ pub const Engine = struct {
     /// Last status report received, whoever asked for it (our poll, a PC
     /// sender's poll, or an auto-report). Polling only fills the gaps.
     last_status_ms: u32 = 0,
+    /// Controller is in a tool change: Tool, or a Jog started from Tool.
+    /// Polls at the fast interval so the DRO keeps up while jogging to the tool.
+    tool_change: bool = false,
     /// Unused by the grblHAL engine: status polling follows
     /// gh_session.statusIntervalMs(). Kept for the shared setPollInterval().
     poll_interval_ms: u16 = 100,
@@ -67,6 +70,7 @@ pub const Engine = struct {
         self.connect_ms = tick_ms;
         self.last_response_ms = tick_ms;
         self.last_status_ms = tick_ms;
+        self.tool_change = false;
         self.line_pos = 0;
         self.welcome_received = false;
         self.query_retry_count = 0;
@@ -136,6 +140,11 @@ pub const Engine = struct {
             },
             .status_report => {
                 self.last_status_ms = self.tick_ms;
+                switch (self.parser.status.state) {
+                    .tool => self.tool_change = true,
+                    .jog => {},
+                    else => self.tool_change = false,
+                }
                 if (self.state == .wait_banner or self.state == .querying) {
                     // First status report completes the handshake, whoever
                     // asked for it (a passive MPG stream sees no banner).

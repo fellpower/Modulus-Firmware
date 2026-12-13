@@ -37,11 +37,12 @@ pub fn stateIsBusy(state: @import("../cnc_state.zig").MachineState) bool {
 /// Reports from any source count, so with a PC sender or auto-reports at a
 /// faster rate the pendant sends no polls at all.
 pub const status_interval_ms: u32 = 300;
-/// Same, while in MPG mode (the pendant owns the controller: live DRO for jogging).
+/// Same, while in MPG mode (the pendant owns the controller: live DRO for jogging)
+/// or in a tool change (the wheel jogs to the tool).
 pub const status_interval_mpg_ms: u32 = 100;
 
-pub fn statusIntervalMs(mpg_mode: bool) u32 {
-    return if (mpg_mode) status_interval_mpg_ms else status_interval_ms;
+pub fn statusIntervalMs(fast: bool) u32 {
+    return if (fast) status_interval_mpg_ms else status_interval_ms;
 }
 
 pub const wait_banner_ms: u32 = 500;

@@ -79,7 +79,7 @@ pub fn poll(eng: anytype, tick_ms: u32) void {
     // reports are already arriving often enough. At most one poll per interval
     // is in flight, so a slow reply does not cause a burst.
     if (eng.state == .ready or eng.state == .locked or eng.state == .mpg_blocked) {
-        const interval = gh_session.statusIntervalMs(eng.parser.status.mpg_remote);
+        const interval = gh_session.statusIntervalMs(eng.parser.status.mpg_remote or eng.tool_change);
         if (tick_ms -% eng.last_status_ms >= interval and
             tick_ms -% eng.last_poll_ms >= interval)
         {
