@@ -11,6 +11,7 @@ else
     struct {};
 
 pub fn wheelBlock(st: cnc_state.MachineStatus, axis: u8) u8 {
+    if (st.state == .tool) return @intFromEnum(if (axis == 0) consts.WheelBlock.no_axis else consts.WheelBlock.session);
     if (!st.mpg_active) return @intFromEnum(consts.WheelBlock.mpg_off);
     if (axis == 0) return @intFromEnum(consts.WheelBlock.no_axis);
     if (st.state != .idle and st.state != .jog) return @intFromEnum(consts.WheelBlock.bad_state);

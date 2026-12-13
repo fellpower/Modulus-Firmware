@@ -44,9 +44,22 @@ pub fn onJogModeChange(enc: *state_mod.ExtEncoder, d: *driver.Driver, st: cnc_st
     enc.last_jog_mode = st.jog_mode;
 }
 
-pub fn canJog(st: cnc_state.MachineStatus, axis: u8, d: *driver.Driver) bool {
-    return st.mpg_active and axis != 0 and
-        (st.state == .idle or st.state == .jog) and d.canJog();
+/// Tracks whether the controller is in a tool change: grblHAL reports Tool,
+/// then Jog while a jog started there runs, then Tool again.
+pub fn updateToolJog(enc: *state_mod.ExtEncoder, st: cnc_state.MachineStatus) void {
+    if (st.state == .tool) {
+        enc.tool_jog = true;
+    } else if (st.state != .jog) {
+        enc.tool_jog = false;
+    }
+}
+
+/// In a tool change the wheel jogs whatever the MPG setting, so the operator
+/// can move the spindle to the tool. Otherwise it needs MPG on and Idle/Jog.
+pub fn canJog(enc: *const state_mod.ExtEncoder, st: cnc_state.MachineStatus, axis: u8, d: *driver.Driver) bool {
+    if (axis == 0 or !d.canJog()) return false;
+    if (st.state == .tool or (st.state == .jog and enc.tool_jog)) return true;
+    return st.mpg_active and (st.state == .idle or st.state == .jog);
 }
 
 pub fn cancelJog(enc: *state_mod.ExtEncoder, d: *driver.Driver) void {

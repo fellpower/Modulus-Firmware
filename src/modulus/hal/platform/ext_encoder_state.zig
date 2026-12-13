@@ -27,6 +27,8 @@ pub const ExtEncoder = struct {
     last_jog_mode: cnc_state.JogMode = .step,
     last_poll_ms: u32 = 0,
     jog_active: bool = false,
+    /// Controller is in a tool change (Tool, or a Jog started from Tool).
+    tool_jog: bool = false,
     fw_version: u8 = 2,
     encdiv: u8 = 2,
     mpgpol: u8 = 0,
