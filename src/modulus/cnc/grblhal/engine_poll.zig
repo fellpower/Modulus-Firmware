@@ -74,48 +74,23 @@ pub fn poll(eng: anytype, tick_ms: u32) void {
         }
     }
 
-    if (eng.state == .ready) {
-        @branchHint(.likely);
-        if (tick_ms -% eng.last_poll_ms >= eng.poll_interval_ms) {
-            const byte = statusQueryByte(eng.protocol, false);
+    // Status polling fills gaps only: a report from anyone (our poll, a PC
+    // sender's poll, an auto-report) resets the clock, so we never ask while
+    // reports are already arriving often enough. At most one poll per interval
+    // is in flight, so a slow reply does not cause a burst.
+    if (eng.state == .ready or eng.state == .locked or eng.state == .mpg_blocked) {
+        const interval = gh_session.statusIntervalMs(eng.parser.status.mpg_remote);
+        if (tick_ms -% eng.last_status_ms >= interval and
+            tick_ms -% eng.last_poll_ms >= interval)
+        {
+            // Full report while alarm-locked so the alarm code stays current.
+            const byte = statusQueryByte(eng.protocol, eng.state == .locked);
             if (byte != 0) eng.send(&.{byte});
             eng.last_poll_ms = tick_ms;
-        }
-        // Identification deferred while a PC sender owned the machine; do it
-        // now that we may safely put a `$` line on the wire.
-        if (eng.needs_info and engine_send.canSendLine(eng)) {
-            eng.needs_info = false;
-            eng.state = .configuring;
-            engine_send.requestInfo(eng);
-            return;
         }
         // Keep tool_number (and modal F/S) current from G-code T words via $G / 0x83.
         // grblHAL also pushes |T:n| on tool change in status reports (parsed separately).
-        if (cnc_config.usesGrblEngine(eng.protocol) and
-            tick_ms -% eng.last_gc_ms >= parser_state_poll_ms)
-        {
-            engine_send.requestParserState(eng);
-            eng.last_gc_ms = tick_ms;
-        }
-        return;
-    }
-
-    if (eng.state == .locked) {
-        if (tick_ms -% eng.last_poll_ms >= 1000) {
-            const byte = statusQueryByte(eng.protocol, true);
-            if (byte != 0) eng.send(&.{byte});
-            eng.last_poll_ms = tick_ms;
-        }
-        return;
-    }
-
-    if (eng.state == .mpg_blocked) {
-        if (tick_ms -% eng.last_poll_ms >= 500) {
-            const byte = statusQueryByte(eng.protocol, false);
-            if (byte != 0) eng.send(&.{byte});
-            eng.last_poll_ms = tick_ms;
-        }
-        if (cnc_config.usesGrblEngine(eng.protocol) and
+        if (eng.state != .locked and cnc_config.usesGrblEngine(eng.protocol) and
             tick_ms -% eng.last_gc_ms >= parser_state_poll_ms)
         {
             engine_send.requestParserState(eng);

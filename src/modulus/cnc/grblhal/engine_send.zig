@@ -98,7 +98,6 @@ pub fn sendReset(eng: anytype) void {
     var buf: [1]u8 = undefined;
     if (cmd.softReset(&buf) > 0) eng.send(&buf);
     eng.welcome_received = false;
-    eng.enums_requested = false;
     eng.state = .wait_banner;
     eng.connect_ms = eng.tick_ms;
 }

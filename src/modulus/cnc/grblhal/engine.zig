@@ -22,11 +22,15 @@ pub const Engine = struct {
     last_gc_ms: u32 = 0,
     last_query_ms: u32 = 0,
     last_response_ms: u32 = 0,
+    /// Last status report received, whoever asked for it (our poll, a PC
+    /// sender's poll, or an auto-report). Polling only fills the gaps.
+    last_status_ms: u32 = 0,
+    /// Unused by the grblHAL engine: status polling follows
+    /// gh_session.statusIntervalMs(). Kept for the shared setPollInterval().
     poll_interval_ms: u16 = 100,
     line_buf: [parser.line_buf_max]u8 = undefined,
     line_pos: usize = 0,
     welcome_received: bool = false,
-    enums_requested: bool = false,
     lines_dropped: u32 = 0,
     query_retry_count: u8 = 0,
     tick_ms: u32 = 0,
@@ -34,9 +38,6 @@ pub const Engine = struct {
     /// Monotonic (wrapping) ack counters — see processLine.
     ok_count: u32 = 0,
     err_count: u32 = 0,
-    /// `$I` identification was deferred because the machine was not Idle.
-    /// Retried from poll once it is — see engine_send.canSendLine.
-    needs_info: bool = false,
     settings_dump: ?*settings_dump_mod.SettingsDump = null,
     protocol: cnc_config.Protocol = .grblhal,
     /// After soft-reset welcome, TX `$X` once (hard-limit unlock path).
@@ -65,9 +66,9 @@ pub const Engine = struct {
         self.state = .wait_banner;
         self.connect_ms = tick_ms;
         self.last_response_ms = tick_ms;
+        self.last_status_ms = tick_ms;
         self.line_pos = 0;
         self.welcome_received = false;
-        self.enums_requested = false;
         self.query_retry_count = 0;
     }
 
@@ -124,49 +125,38 @@ pub const Engine = struct {
                     self.pending_unlock = false;
                     engine_send.sendUnlock(self);
                 }
+                // The first status report is the handshake: no `$I+` or
+                // enumerations. A passive MPG stream answers `$` lines with
+                // error:78, which used to leave the session in .configuring.
                 if (self.state == .wait_banner or self.state == .querying) {
                     self.query_retry_count = 0;
-                    if (self.isClassicGrbl()) {
-                        self.state = .querying;
-                        engine_send.requestStatus(self, true);
-                    } else {
-                        self.state = .configuring;
-                        engine_send.requestInfo(self);
-                    }
+                    self.state = .querying;
+                    engine_send.requestStatus(self, true);
                 }
             },
             .status_report => {
-                const was_querying = self.state == .querying;
-                if (self.parser.status.mpg_remote and self.state != .mpg_blocked) {
-                    self.state = .mpg_blocked;
-                } else if (!self.parser.status.mpg_remote and self.state == .mpg_blocked) {
-                    self.state = .ready;
-                }
-                if (was_querying) {
+                self.last_status_ms = self.tick_ms;
+                if (self.state == .wait_banner or self.state == .querying) {
+                    // First status report completes the handshake, whoever
+                    // asked for it (a passive MPG stream sees no banner).
                     self.query_retry_count = 0;
-                    if (self.parser.status.state == .alarm and
+                    self.state = if (self.parser.status.state == .alarm and
                         gh_session.alarmLocksController(self.parser.status.alarm_code))
-                    {
-                        self.state = .locked;
-                    } else if (self.isClassicGrbl()) {
-                        self.state = .ready;
-                    } else if (engine_send.canSendLine(self)) {
-                        self.state = .configuring;
-                        engine_send.requestInfo(self);
-                    } else {
-                        // Machine is busy — a PC sender owns the job. `$I`
-                        // here draws error:8 into ITS ack stream and desyncs
-                        // its character count. Go passive-ready and identify
-                        // once the machine returns to Idle.
-                        self.state = .ready;
-                        self.needs_info = true;
-                    }
+                        .locked
+                    else
+                        .ready;
                 } else if (self.parser.status.state == .alarm) {
                     if (gh_session.alarmLocksController(self.parser.status.alarm_code)) {
                         self.state = .locked;
                     }
-                } else if (self.state == .locked and self.parser.status.state != .alarm) {
+                } else if (self.state == .locked) {
                     // $X cleared alarm — resume ready without waiting for a second handshake.
+                    self.state = .ready;
+                }
+                // MPG mode (|MPG:1): this pendant's stream owns the controller.
+                if (self.parser.status.mpg_remote and self.state == .ready) {
+                    self.state = .mpg_blocked;
+                } else if (!self.parser.status.mpg_remote and self.state == .mpg_blocked) {
                     self.state = .ready;
                 }
             },
@@ -178,14 +168,6 @@ pub const Engine = struct {
             },
             .ok => {
                 if (self.settings_dump) |cap| cap.onOk();
-                if (self.state == .configuring) {
-                    if (!self.enums_requested and self.parser.ctrl_info.caps.enums) {
-                        engine_send.requestEnumerations(self);
-                        self.enums_requested = true;
-                    } else {
-                        self.state = .ready;
-                    }
-                }
             },
             .info_response => {},
             .setting => {

@@ -16,8 +16,9 @@ test "cnc: engine connect to ready via banner" {
     var engine = Engine.init(test_util.appendSend(&sent, testing.allocator));
     engine.onConnect(0);
     engine.feed("GrblHAL 1.1f ['$' for help]\n", 0);
-    engine.poll(0);
-    engine.feed("ok\n", 0);
+    try testing.expectEqual(@as(usize, 1), sent.items.len);
+    try testing.expectEqual(@as(u8, 0x87), sent.items[0]); // full status, no $I+
+    engine.feed("<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n", 0);
     try testing.expectEqual(gh_session.SessionState.ready, engine.session());
 }
 
@@ -60,59 +61,91 @@ test "cnc: engine response timeout disconnects" {
     var engine = Engine.init(null);
     engine.onConnect(0);
     engine.feed("GrblHAL 1.1f\n", 0);
-    engine.tick_ms = 100;
-    engine.feed("ok\n", 100);
+    engine.feed("<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n", 100);
     try testing.expectEqual(gh_session.SessionState.ready, engine.session());
     engine.last_response_ms = 1000;
     engine.poll(1000 + gh_session.response_timeout_ms);
     try testing.expectEqual(gh_session.SessionState.disconnected, engine.session());
 }
 
-test "cnc: engine enumeration gate without ENUMS goes ready" {
+test "cnc: engine first status report is the handshake (no banner, no $I+)" {
     var sent = std.ArrayListUnmanaged(u8).empty;
     defer sent.deinit(testing.allocator);
     var engine = Engine.init(test_util.appendSend(&sent, testing.allocator));
     engine.onConnect(0);
-    engine.feed("GrblHAL 1.1f\n", 0);
     engine.poll(0);
-    engine.feed("[NEWOPT:SD,MPG]\n", 0);
-    engine.feed("ok\n", 0);
+    engine.poll(gh_session.wait_banner_ms); // passive MPG stream: no banner, query instead
+    try testing.expectEqual(gh_session.SessionState.querying, engine.session());
+    engine.feed("<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n", gh_session.wait_banner_ms);
     try testing.expectEqual(gh_session.SessionState.ready, engine.session());
-    try testing.expect(!std.mem.endsWith(u8, sent.items, "$EA\n"));
+    try testing.expect(std.mem.indexOf(u8, sent.items, "$I") == null);
+    try testing.expect(std.mem.indexOf(u8, sent.items, "$E") == null);
 }
 
-test "cnc: engine enumeration gate with ENUMS sends $EA $EE $ES $EG" {
+test "cnc: engine status report during wait_banner completes the handshake" {
+    var engine = Engine.init(null);
+    engine.onConnect(0);
+    engine.feed("<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n", 10);
+    try testing.expectEqual(gh_session.SessionState.ready, engine.session());
+}
+
+test "cnc: engine handshake in alarm goes locked" {
+    var engine = Engine.init(null);
+    engine.onConnect(0);
+    engine.feed("<Alarm:1|MPos:0.000,0.000,0.000|FS:0,0|A:>\n", 10);
+    try testing.expectEqual(gh_session.SessionState.locked, engine.session());
+}
+
+fn countByte(items: []const u8, b: u8) usize {
+    var n: usize = 0;
+    for (items) |c| {
+        if (c == b) n += 1;
+    }
+    return n;
+}
+
+test "cnc: engine polls only after 300 ms without a status report" {
     var sent = std.ArrayListUnmanaged(u8).empty;
     defer sent.deinit(testing.allocator);
     var engine = Engine.init(test_util.appendSend(&sent, testing.allocator));
     engine.onConnect(0);
-    engine.feed("GrblHAL 1.1f\n", 0);
-    engine.poll(0);
+    engine.feed("<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n", 0);
     sent.clearRetainingCapacity();
-    engine.feed("[NEWOPT:ENUMS,SD]\n", 0);
-    engine.feed("ok\n", 0);
-    try testing.expectEqual(gh_session.SessionState.configuring, engine.session());
-    try testing.expect(std.mem.indexOf(u8, sent.items, "$EA\n") != null);
-    try testing.expect(std.mem.indexOf(u8, sent.items, "$EE\n") != null);
-    try testing.expect(std.mem.indexOf(u8, sent.items, "$ES\n") != null);
-    try testing.expect(std.mem.indexOf(u8, sent.items, "$EG\n") != null);
-    engine.feed("ok\n", 0);
-    try testing.expectEqual(gh_session.SessionState.ready, engine.session());
+
+    // Someone else's reports every 100 ms: the pendant never polls.
+    var t: u32 = 0;
+    while (t < 1000) : (t += 100) {
+        engine.feed("<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n", t);
+        engine.poll(t);
+    }
+    try testing.expectEqual(@as(usize, 0), countByte(sent.items, 0x80));
+
+    // Reports stop: one poll once 300 ms have passed, not before.
+    engine.poll(900 + gh_session.status_interval_ms - 1);
+    try testing.expectEqual(@as(usize, 0), countByte(sent.items, 0x80));
+    engine.poll(900 + gh_session.status_interval_ms);
+    try testing.expectEqual(@as(usize, 1), countByte(sent.items, 0x80));
+    // No second poll while the first can still be answered.
+    engine.poll(900 + gh_session.status_interval_ms + 100);
+    try testing.expectEqual(@as(usize, 1), countByte(sent.items, 0x80));
+    engine.poll(900 + 2 * gh_session.status_interval_ms);
+    try testing.expectEqual(@as(usize, 2), countByte(sent.items, 0x80));
 }
 
-test "cnc: engine $I+ multi-line info reaches ready" {
+test "cnc: engine polls every 100 ms in MPG mode" {
     var sent = std.ArrayListUnmanaged(u8).empty;
     defer sent.deinit(testing.allocator);
     var engine = Engine.init(test_util.appendSend(&sent, testing.allocator));
     engine.onConnect(0);
-    engine.feed("GrblHAL 1.1f\n", 0);
-    try testing.expect(std.mem.endsWith(u8, sent.items, "$I+\n"));
-    engine.feed("[VER:1.1f]\n", 0);
-    engine.feed("[OPT:SD,MPG,14,256,3,0]\n", 0);
-    engine.feed("[NEWOPT:SD]\n", 0);
-    engine.feed("ok\n", 0);
+    engine.feed("<Idle|MPos:0.000,0.000,0.000|FS:0,0|MPG:1>\n", 0);
+    try testing.expectEqual(gh_session.SessionState.mpg_blocked, engine.session());
+    sent.clearRetainingCapacity();
+    engine.poll(gh_session.status_interval_mpg_ms - 1);
+    try testing.expectEqual(@as(usize, 0), countByte(sent.items, 0x80));
+    engine.poll(gh_session.status_interval_mpg_ms);
+    try testing.expectEqual(@as(usize, 1), countByte(sent.items, 0x80));
+    engine.feed("<Idle|MPos:0.000,0.000,0.000|FS:0,0|MPG:0>\n", 150);
     try testing.expectEqual(gh_session.SessionState.ready, engine.session());
-    try testing.expect(engine.parser.ctrl_info.caps.sd_card);
 }
 
 test "cnc: engine setSendFn preserves session state" {
@@ -139,7 +172,7 @@ test "cnc: engine setSendFn preserves session state" {
     engine.onConnect(100);
     engine.feed("GrblHAL 1.1f\n", 100);
     engine.poll(100);
-    engine.feed("ok\n", 100);
+    engine.feed("<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n", 100);
     try testing.expectEqual(gh_session.SessionState.ready, engine.session());
 
     count_a = 0;

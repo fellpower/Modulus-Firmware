@@ -105,7 +105,7 @@ test "cnc: driver homing blocked on alarm" {
         }
     }.send);
     drv.onConnect(0);
-    drv.feed("GrblHAL 1.1f\nok\n");
+    drv.feed("GrblHAL 1.1f\n<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n");
     drv.poll(0);
     drv.feed("<Alarm:1|>\n");
     drv.poll(0);
@@ -121,7 +121,7 @@ test "cnc: driver local MPG armed survives update without |MPG| tag" {
         }
     }.send);
     drv.onConnect(0);
-    drv.feed("GrblHAL 1.1f\nok\n");
+    drv.feed("GrblHAL 1.1f\n<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n");
     drv.poll(0);
     drv.cmdMpgToggle();
     try testing.expect(drv.status().mpg_active);
@@ -145,7 +145,7 @@ test "cnc: driver mpg toggle skips 0x8B when local matches remote" {
     Ctx.count = &tx_len;
     drv.setSendFn(Ctx.send);
     drv.onConnect(0);
-    drv.feed("GrblHAL 1.1f\nok\n");
+    drv.feed("GrblHAL 1.1f\n<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n");
     drv.poll(0);
     drv.cmdMpgToggle();
     try testing.expect(drv.status().mpg_active);
@@ -168,7 +168,7 @@ test "cnc: driver stop when ready sends soft reset 0x18" {
     Ctx.byte = &last;
     drv.setSendFn(Ctx.send);
     drv.onConnect(0);
-    drv.feed("GrblHAL 1.1f\nok\n");
+    drv.feed("GrblHAL 1.1f\n<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n");
     drv.poll(0);
     drv.cmdStop();
     try testing.expectEqual(@as(u8, 0x18), last);
@@ -189,7 +189,7 @@ test "cnc: driver cmdSendGcode clamps S word to cnc_mxrpm" {
     };
     drv.setSendFn(Ctx.send);
     drv.onConnect(0);
-    drv.feed("GrblHAL 1.1f\nok\n");
+    drv.feed("GrblHAL 1.1f\n<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n");
     drv.poll(0);
     drv.cmdSendGcode("M3 S24000");
     try testing.expectEqualStrings("M3 S12000\n", Ctx.line);
@@ -210,7 +210,7 @@ test "cnc: driver cmdSpindleCw sends clamped M3" {
     };
     drv.setSendFn(Ctx.send);
     drv.onConnect(0);
-    drv.feed("GrblHAL 1.1f\nok\n");
+    drv.feed("GrblHAL 1.1f\n<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n");
     drv.poll(0);
     drv.lockSnapshot();
     drv.snapshot.spindle_speed = 10000;
@@ -237,7 +237,7 @@ test "cnc: driver cmdSpindleCcw blocked when cnc_spcw off" {
     Ctx.count = &tx;
     drv.setSendFn(Ctx.send);
     drv.onConnect(0);
-    drv.feed("GrblHAL 1.1f\nok\n");
+    drv.feed("GrblHAL 1.1f\n<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n");
     drv.poll(0);
     tx = 0;
     drv.cmdSpindleCcw();
@@ -255,23 +255,10 @@ test "cnc: driver cmdRunMacro defaults to M5 when unset" {
     };
     drv.setSendFn(Ctx.send);
     drv.onConnect(0);
-    drv.feed("GrblHAL 1.1f\nok\n");
+    drv.feed("GrblHAL 1.1f\n<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n");
     drv.poll(0);
     drv.cmdRunMacro();
     try testing.expectEqualStrings("M5\n", Ctx.line);
-}
-
-test "cnc: session defaults after ready clears pending without deadlock" {
-    var store = settings_store.Store.init(testing.allocator);
-    defer store.deinit();
-    var drv = Driver.init(.{ .store = &store });
-    drv.setSendFn(test_util.noopSend());
-    test_util.connectToReady(&drv, 0);
-    try testing.expect(drv.apply_defaults_pending);
-    drv.feed("ok\n");
-    drv.poll(0);
-    try test_util.expectReady(&drv);
-    try testing.expect(!drv.apply_defaults_pending);
 }
 
 test "cnc: cmdZeroAxis sends G10 L20 when ready" {

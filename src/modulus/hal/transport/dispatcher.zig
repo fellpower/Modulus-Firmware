@@ -228,10 +228,10 @@ test "hal: integration serial tx and rx" {
 
     try testing.expect(disp.serial_hal.testInjectRx("GrblHAL 1.1f\n"));
     disp.poll();
-    try testing.expect(disp.serial_hal.testInjectRx("ok\n"));
+    try testing.expect(disp.serial_hal.testInjectRx("<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n"));
     disp.poll();
     try testing.expectEqual(@import("../../cnc/grblhal/session.zig").SessionState.ready, drv.engine.session());
-    _ = disp.serial_hal.testDrainTx(); // handshake $I+
+    _ = disp.serial_hal.testDrainTx(); // handshake status query (0x87)
 
     drv.cmdFeedHold();
     const tx = disp.serial_hal.testDrainTx();

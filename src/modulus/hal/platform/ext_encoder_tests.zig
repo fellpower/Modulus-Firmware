@@ -27,7 +27,7 @@ test "hal: ext encoder step mode jogs and queues" {
     enc.connectMock();
 
     drv.onConnect(0);
-    drv.feed("GrblHAL 1.1f\nok\n");
+    drv.feed("GrblHAL 1.1f\n<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n");
     var snap = drv.statusLocal();
     snap.mpg_active = true;
     snap.active_axis = .x;
@@ -97,7 +97,7 @@ test "hal: ext encoder cont mode ramp-down on stop" {
     };
     drv.setSendFn(Cap.send);
     drv.onConnect(0);
-    drv.feed("GrblHAL 1.1f\nok\n");
+    drv.feed("GrblHAL 1.1f\n<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n");
     var enc: ext_encoder.ExtEncoder = .{ .coex = &coex };
     enc.init(&coex, &drv, &store);
     enc.connectMock();
@@ -142,7 +142,7 @@ test "hal: ext encoder uses custom cnc_incr distance" {
     Cap.line = &last_line;
     drv.setSendFn(Cap.send);
     drv.onConnect(0);
-    drv.feed("GrblHAL 1.1f\nok\n");
+    drv.feed("GrblHAL 1.1f\n<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n");
     var enc: ext_encoder.ExtEncoder = .{ .coex = &coex };
     enc.init(&coex, &drv, &store);
     enc.connectMock();
@@ -174,7 +174,7 @@ test "hal: ext encoder velo ignores contpct base scale" {
         }
     }.send);
     drv.onConnect(0);
-    drv.feed("GrblHAL 1.1f\nok\n");
+    drv.feed("GrblHAL 1.1f\n<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n");
     var enc: ext_encoder.ExtEncoder = .{ .coex = &coex };
     enc.init(&coex, &drv, &store);
     enc.connectMock();

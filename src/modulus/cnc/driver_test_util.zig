@@ -64,10 +64,12 @@ pub fn noopSend() SendFn {
     }.send;
 }
 
-/// Minimal banner handshake — session `.ready` on host mock path.
+/// Minimal handshake — session `.ready` on host mock path. The first status
+/// report completes the handshake (no `$I+`).
 pub fn connectToReady(drv: anytype, tick_ms: u32) void {
     drv.onConnect(tick_ms);
     drv.feed("GrblHAL 1.1f\n");
+    drv.feed("<Idle|MPos:0.000,0.000,0.000|FS:0,0>\n");
     drv.poll(tick_ms);
 }
 

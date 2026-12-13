@@ -29,7 +29,6 @@ pub const Driver = struct {
     initialized: bool = false,
     mpg_user_wants_off: bool = false,
     mpg_local_armed: bool = false,
-    apply_defaults_pending: bool = false,
     last_evt_state: cnc_state.MachineState = .disconnected,
     store: ?*settings_store.Store = null,
     bus: ?*event_bus.EventBus = null,
@@ -227,13 +226,6 @@ pub const Driver = struct {
             self.maint.tick(self.store, self.bus, maint_snap, tick_ms, dt);
         }
 
-        // MUST run with the snapshot lock released: applySessionDefaults()
-        // re-acquires lockSnapshot() for its own writes, and the gating mutex is
-        // a non-reentrant spin lock. Calling it inside the locked region above
-        // self-deadlocks Core 1 (sys_task) on the first poll after the session
-        // reaches .ready post-connect -> IDLE1 starved -> task WDT.
-        session.applySessionDefaults(self);
-
         if (publish_status) {
             if (self.bus) |b| b.publish(system_events.EVT_CNC_STATUS_UPDATE, "");
         }
@@ -265,7 +257,6 @@ pub const Driver = struct {
         if (!self.protocol_supported) return;
         gating.lockSnapshot(self);
         defer gating.unlockSnapshot(self);
-        self.apply_defaults_pending = true;
         self.engine.onConnect(tick_ms);
     }
 
@@ -275,7 +266,6 @@ pub const Driver = struct {
         self.probe.cancel();
         gating.lockSnapshot(self);
         defer gating.unlockSnapshot(self);
-        self.apply_defaults_pending = false;
         self.engine.onDisconnect();
         self.snapshot.state = .disconnected;
     }
