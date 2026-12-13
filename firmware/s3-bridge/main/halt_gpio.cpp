@@ -59,13 +59,8 @@ void halt_gpio_rebind(int pin)
 
 void halt_gpio_set(bool assert)
 {
-#if CONFIG_S3_BRIDGE_HOST_I2C
-    /* I2C link: stop is sent as a grblHAL realtime character from the
-     * pendant, so HALT_host stays released. Asserting it when the pendant
-     * drops out may be added later. */
-    (void)assert;
-    return;
-#endif
+    /* Driven by the Tab5's HALT on/off ESP-NOW packets on every link. The pin
+     * stays an input until a HALT-on packet actually arrives. */
     s_asserted.store(assert, std::memory_order_relaxed);
     apply(s_pin, assert);
 }
