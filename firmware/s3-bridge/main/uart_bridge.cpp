@@ -463,8 +463,10 @@ void uart_bridge_init()
      */
     activity_led_init();
     espnow_start_inbound_worker();
+    /* uart_rx: 1470 B batch buffer + espnow_queue_to_tab5() (1.5 KB packet)
+     * + ESP-NOW send path. 4 KB overflowed under heavy traffic. */
     xTaskCreatePinnedToCore(uart_rx_task, "uart_rx",
-                            4096, NULL, 8, NULL, 1);
+                            8192, NULL, 8, NULL, 1);
     ESP_LOGI(TAG, "UART%d ready %lu baud GPIO%d/%d batch %lu ms",
              UART_PORT_NUM, static_cast<unsigned long>(s_baud), s_tx_gpio, s_rx_gpio,
              static_cast<unsigned long>(s_batch_ms.load(std::memory_order_relaxed)));

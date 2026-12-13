@@ -480,7 +480,10 @@ bool espnow_queue_to_tab5(const uint8_t* data, size_t len)
         return true;
     }
 
-    inbound_pkt_t junk;
+    /* Drop the oldest packet. Static: a second 1.5 KB packet on the caller's
+     * stack overflowed the UART/I2C RX task. Its contents are thrown away, so
+     * concurrent callers sharing it is harmless. */
+    static inbound_pkt_t junk;
     (void)xQueueReceive(s_outbound_q, &junk, 0);
     s_outbound_drops.fetch_add(1, std::memory_order_relaxed);
     return xQueueSend(s_outbound_q, &pkt, 0) == pdTRUE;
