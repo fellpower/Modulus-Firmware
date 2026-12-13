@@ -77,8 +77,31 @@ test "hal: ext encoder stop discards stale negative step backlog" {
     poll_ops.releaseOnWheelStop(&enc, &drv, false, snap.*, 'X', @intFromEnum(snap.state), 120);
     try std.testing.expect(!enc.jog_active);
     try std.testing.expectEqual(@as(i32, 0), enc.pending_steps);
-    try std.testing.expectEqual(@as(i32, 0), enc.pulse_remainder);
+    try std.testing.expectEqual(@as(i32, -1), enc.pulse_remainder);
     try std.testing.expectEqual(@as(u32, 0), enc.coal_start_ms);
+}
+
+test "hal: ext encoder slow turning still adds up to steps across wheel stops" {
+    var store = settings_store.Store.init(std.testing.allocator);
+    defer store.deinit();
+    try store.setU8(settings_keys.cnc_encdiv, 2);
+    var coex: i2c_coex.I2cCoex = .{};
+    var drv = driver.Driver.init(.{ .store = &store });
+    var enc: ext_encoder.ExtEncoder = .{ .coex = &coex };
+    enc.init(&coex, &drv, &store);
+    enc.connectMock();
+    const snap = drv.statusLocal();
+
+    // One pulse, then the wheel sits still past the quiet time, then another.
+    enc.last_poll_ms = 0;
+    enc.last_wheel_move_ms = 0;
+    poll_ops.queueStepDetents(&enc, 1, 1, 'X', @intFromEnum(snap.state));
+    try std.testing.expectEqual(@as(i32, 0), enc.pending_steps);
+    enc.last_wheel_move_ms = 1;
+    poll_ops.releaseOnWheelStop(&enc, &drv, false, snap.*, 'X', @intFromEnum(snap.state), 300);
+    enc.last_poll_ms = 600;
+    poll_ops.queueStepDetents(&enc, 1, 1, 'X', @intFromEnum(snap.state));
+    try std.testing.expectEqual(@as(i32, 1), enc.pending_steps);
 }
 
 test "hal: ext encoder cont mode ramp-down on stop" {

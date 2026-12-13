@@ -110,9 +110,12 @@ pub fn releaseOnWheelStop(
     }
 
     // Once the operator stops turning, never drain a stale STEP backlog.
-    // Abort the controller jog and discard unsent distance.
+    // Abort the controller jog and discard unsent distance. Keep the
+    // sub-step pulse remainder: when the wheel is turned slowly, pulses arrive
+    // more than wheel_stop_quiet_ms apart and clearing it would stop them ever
+    // adding up to a step (encdiv > 1). A reversal cancels it naturally, and
+    // resetJogMotion clears it on mode change or when jogging is blocked.
     enc.pending_steps = 0;
-    enc.pulse_remainder = 0;
     enc.coal_start_ms = 0;
     if (cont) {
         enc.cont_feed = 0;
