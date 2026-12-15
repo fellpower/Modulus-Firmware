@@ -1,7 +1,11 @@
 #include "status_rgb.h"
+#include "sdkconfig.h"
+
+#if CONFIG_S3_BRIDGE_STATUS_RGB
+
 #include "bridge_board.h"
 #include "espnow_link.h"
-#include "uart_bridge.h"
+#include "host_link.h"
 
 #include <led_strip.h>
 #include <freertos/FreeRTOS.h>
@@ -59,7 +63,7 @@ static void status_task(void *)
     for (;;) {
         bind_board_led();
         const TickType_t now = xTaskGetTickCount();
-        const uint32_t bytes = uart_bridge_bytes_tx() + uart_bridge_bytes_rx();
+        const uint32_t bytes = host_link_bytes_to_host() + host_link_bytes_from_host();
         const uint32_t fails = espnow_fail_count();
         if (bytes != last_bytes) activity_until = now + pdMS_TO_TICKS(140);
         if (fails != last_fails && espnow_last_link_age_ms() < 5000) {
@@ -103,3 +107,13 @@ void status_rgb_start()
     (void)xTaskCreatePinnedToCore(status_task, "status_rgb", 3072,
                                   nullptr, 3, nullptr, 1);
 }
+
+#else /* !CONFIG_S3_BRIDGE_STATUS_RGB */
+
+/* No WS2812 on this build (e.g. Expatria mini1 module): the red/green GPIO
+ * activity LEDs in host_link.cpp are the only indicators. Keep the API so
+ * main.cpp needs no conditionals. */
+void status_rgb_start() {}
+void status_rgb_mark_runtime_ready() {}
+
+#endif /* CONFIG_S3_BRIDGE_STATUS_RGB */

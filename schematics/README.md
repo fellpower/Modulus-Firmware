@@ -63,36 +63,56 @@ Pendant E-Stop is convenience only — machine mushroom is primary.
 ## 2. ESP32-S3 cabinet bridge → grblHAL
 
 ```
-Tab5 P4 ──SDIO2──► C6 (ESP-NOW) ──air──► S3 bridge ──UART1──► Flexi-HAL
+Tab5 P4 ──SDIO2──► C6 (ESP-NOW) ──air──► S3 bridge ──I2C──► grblHAL (Flexi-HAL)
 ```
 
-Board: ESP32-S3-MINI-1 on I2C_ESP32_Module / handwheel interface (pads SDA_host / SCL_host = UART). **3.3 V** logic — no level shifter. Cross TX↔RX.
+Board: Expatria I2C/ESP32 handwheel module (ESP32-S3-MINI-1-N8), firmware board `mini1`. **3.3 V** logic, no level shifter. The `mini1` build always uses the I2C host link; the UART link is only built for the other boards (see the XIAO section below).
 
-### S3 ↔ Flexi-HAL UART (required)
+Build: `.\scripts\build_s3_bridge.ps1 -Board mini1` (the default). After switching branches, run it once with `-Action fullclean`.
 
-| ESP32-S3 | Pad / role | Flexi-HAL (USART6) | Direction |
-|----------|------------|--------------------|-----------|
-| **GPIO8** | TX (SDA_host) | **PC7** USART6_RX | S3 → HAL (commands) |
-| **GPIO9** | RX (SCL_host) | **PC6** USART6_TX | HAL → S3 (status / DRO) |
+### I2C link to grblHAL
+
+The S3 is an I2C device and grblHAL is the I2C host. The S3 pulls **KPSTR** low whenever it has characters waiting, and grblHAL reads them. This needs the grblHAL I2C stream plugin on the controller.
+
+| ESP32-S3 | Signal | grblHAL side | Note |
+|----------|--------|--------------|------|
+| **GPIO8** | SDA_host | I2C SDA | Pull-up on host |
+| **GPIO9** | SCL_host | I2C SCL | Pull-up on host; S3 may stretch SCL |
+| **GPIO38** | KPSTR_host | I2C strobe input | Open-drain, active **LOW** while data waits |
 | GND | GND | GND | Common |
 
-- Port: **UART1** (UART0 = USB shell)
-- Default baud: **921600** (shell: `baud`, `txgpio`, `rxgpio`; NVS may hold an older rate)
+- Address: **0x4A** (Kconfig `S3_BRIDGE_I2C_ADDR`)
+- Frames: grblHAL reads 32 bytes, `[hdr][31 data]` (hdr bits 0-5 = count, bit 6 = HALT, bit 7 = more). grblHAL writes `[count][data]`, count 1-31.
 
 ### HALT_host
 
 | ESP32-S3 | Signal | Note |
 |----------|--------|------|
-| **GPIO37** | HALT_host | Active **LOW**; pull-up on Flexi-HAL side |
+| **GPIO37** | HALT_host | Active **LOW**; pulled up on the host |
 
-Driven by Tab5 `MOD_HALT1` / `MOD_HALT0` over ESP-NOW.
+Left released on the I2C link: the pendant stops the machine with a grblHAL realtime character instead. (UART builds drive it from Tab5 `MOD_HALT1` / `MOD_HALT0`.)
 
 ### Activity LEDs (on board)
 
+Both are active high (IO → LED → 1 kΩ → GND). Both light for 0.5 s at boot.
+
 | GPIO | Silk | Meaning |
 |------|------|---------|
-| **45** | LED_R / D3 | Pulse on TX (S3 → HAL) |
-| **46** | LED_G / D2 | Pulse on RX (HAL → S3) |
+| **45** | LED_R / D3 | Pulse on data to grblHAL; stays lit while data is waiting for grblHAL to read it (KPSTR asserted) |
+| **46** | LED_G / D2 | Pulse on data from grblHAL |
+
+`led test` lights both for 2 s. `led off` / `led on` is saved; `status` shows if they are off.
+
+### USB shell and logs
+
+The shell is on the module's native USB port (USB Serial/JTAG). Log lines also appear there, except during `grbl` pass-through. The IDF console (boot and panic output) is UART0 on the J2 header (ESP_TXD / ESP_RXD, 115200).
+
+- `status`: link health, I2C address/pins, KPSTR, frame and byte counters, LEDs, HALT
+- `ping`: send `?` to grblHAL over I2C and report whether it answered
+- `grbl`: pass-through to grblHAL. Lines are sent on Enter, `? ! ~` and Ctrl-X are sent immediately. Type `exit` (or press **Ctrl-]**) to return to the shell
+- `mpg`: send 0x8B to toggle grblHAL MPG mode (this link takes or gives back control; grblHAL only switches while Idle with no job running)
+- With MPG mode off, grblHAL still accepts realtime characters, `$` commands (including `$J=` jogging) and `?` from this link, but refuses plain G-code
+- `diag`: build, crash and link diagnostics to copy into a bug report
 
 ### ESP-NOW (no copper to Tab5)
 
@@ -103,9 +123,11 @@ Driven by Tab5 `MOD_HALT1` / `MOD_HALT0` over ESP-NOW.
 | Peer | Tab5 Settings → Wireless → ESP-NOW → **S3 MAC** |
 | Encrypt | Plain ESP-NOW (PMK breaks CNC path) |
 
-Bring-up: common GND → USB shell `board mini1` or `board xiao` (sets pinout, saved) → `uartping` → Tab5 ESP-NOW MAC + channel.
+Bring-up (mini1): common GND, SDA/SCL/KPSTR to grblHAL → power up (both LEDs flash) → USB shell `status` → `ping` (or `grbl` to type commands) → Tab5 ESP-NOW MAC + channel.
 
-### Seeed XIAO ESP32-S3 (same firmware, `-Board xiao`)
+### Seeed XIAO ESP32-S3 (UART link, `-Board xiao`)
+
+UART builds keep the original serial link: UART1, default 115200 baud, shell commands `baud`, `txgpio`, `rxgpio` and `board <id>`.
 
 ESP32-S3R8: **do not** use GPIO33–37 (octal PSRAM) or GPIO37 HALT from the MINI-1 map.
 

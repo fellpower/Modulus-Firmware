@@ -10,7 +10,7 @@ extern "C" {
 /* Initialise ESP-NOW radio (WiFi STA, channel from NVS, peer auto-learned) */
 void     espnow_init();
 
-/* Start Tab5→UART worker (call after uart_bridge_init) */
+/* Start Tab5→grblHAL worker (host_link_init calls it) */
 void     espnow_start_inbound_worker();
 
 /* Flush deferred MOD_ACK (safe from task context; no-op if none pending) */
@@ -23,7 +23,7 @@ bool     espnow_set_channel(uint8_t ch);
 bool     espnow_self_check();
 void     espnow_reset_stats();
 bool     espnow_send_to_tab5(const uint8_t* data, size_t len);
-/* Non-blocking UART→Tab5 queue (drops oldest on full). */
+/* Non-blocking grblHAL→Tab5 queue (drops oldest on full). */
 bool     espnow_queue_to_tab5(const uint8_t* data, size_t len);
 
 /* Accessors used by the status shell */

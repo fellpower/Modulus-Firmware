@@ -107,7 +107,7 @@ kommuniziert, siehe die vorsichtige
 | LED-Anzeige | Bedeutung |
 |-------------|-----------|
 | Grün dauerhaft | Die ESP-NOW-Verbindung zum Tab5 steht |
-| Kurz Cyan/Blaugrün | UART-Daten wurden zur CNC-Steuerung gesendet oder von ihr empfangen; die Anzeige bleibt etwa 140 ms aktiv |
+| Kurz Cyan/Blaugrün | Daten wurden zur CNC-Steuerung gesendet oder von ihr empfangen; die Anzeige bleibt etwa 140 ms aktiv |
 | Orange | ESP-NOW-Sendefehler |
 | Violett blinkend | Suche nach dem eingestellten Funkkanal |
 | Blau blinkend | Keine Verbindung; die normale Verbindungssuche läuft |
@@ -115,8 +115,8 @@ kommuniziert, siehe die vorsichtige
 
 Die S3-Bridge wertet den Maschinenzustand der CNC **nicht** aus. Insbesondere
 bedeutet eine cyan- beziehungsweise blaugrüne Anzeige während eines Alarms nur,
-dass UART-Daten übertragen werden. Sie ist keine Alarmanzeige des S3. Sobald die
-Verbindung steht und kein UART-Verkehr stattfindet, leuchtet die LED wieder
+dass Daten mit der Steuerung ausgetauscht werden. Sie ist keine Alarmanzeige des S3. Sobald die
+Verbindung steht und kein Verkehr mit der Steuerung stattfindet, leuchtet die LED wieder
 dauerhaft grün.
 
 ## Aus dem Quellcode bauen

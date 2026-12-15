@@ -5,10 +5,14 @@ menu "Modulus S3 bridge board"
         default S3_BRIDGE_BOARD_MINI1
         help
             Pin map when NVS has no saved `board` key. USB shell `board` lists
-            all profiles; `board <id>` remaps UART/LED/HALT on ESP32-S3.
+            all profiles; `board <id>` remaps host link/LED/HALT pins on ESP32-S3.
 
         config S3_BRIDGE_BOARD_MINI1
-            bool "ESP32-S3-MINI-1 (handwheel / I2C_ESP32_Module)"
+            bool "Expatria I2C/ESP32 handwheel module (ESP32-S3-MINI-1)"
+            help
+                I2C device to grblHAL on SDA_host IO8 / SCL_host IO9, KPSTR
+                IO38, HALT_host IO37, LED_R IO45 / LED_G IO46. Shell and logs
+                on the native USB port.
 
         config S3_BRIDGE_BOARD_XIAO
             bool "Seeed XIAO ESP32-S3 (USB-C)"
@@ -25,5 +29,47 @@ menu "Modulus S3 bridge board"
                 UART RX to GPIO9.
 
     endchoice
+
+    config S3_BRIDGE_STATUS_RGB
+        bool "Drive an onboard WS2812 status LED"
+        default n if S3_BRIDGE_BOARD_MINI1
+        default y
+        help
+            Enables the WS2812 link-status LED on boards whose profile has an
+            rgb_gpio. The Modulus/Expatria ESP32-S3-MINI-1 module has no RGB
+            LED and uses its red/green GPIO LEDs (IO45/IO46) for TX/RX
+            activity instead, so this is off by default for that board.
+            When disabled, no RMT/led_strip driver is started.
+
+    choice S3_BRIDGE_HOST_LINK
+        prompt "Link to the grblHAL controller"
+        default S3_BRIDGE_HOST_I2C if S3_BRIDGE_BOARD_MINI1
+        default S3_BRIDGE_HOST_UART
+        help
+            How the bridge talks to grblHAL. The mini1 module always uses I2C
+            (an old sdkconfig that says UART is corrected on the next build).
+            I2C (Expatria mini1 module only)
+            makes the bridge an I2C device that grblHAL (the I2C host) reads
+            when the bridge pulls KPSTR low, using the grblHAL I2C stream
+            protocol (32-byte frames). UART is the full-duplex serial link
+            used by the other boards. Only the selected link is compiled in.
+
+        config S3_BRIDGE_HOST_UART
+            bool "UART (TX/RX to grblHAL serial)"
+            depends on !S3_BRIDGE_BOARD_MINI1
+
+        config S3_BRIDGE_HOST_I2C
+            bool "I2C device + KPSTR strobe (grblHAL I2C stream)"
+            depends on S3_BRIDGE_BOARD_MINI1
+    endchoice
+
+    config S3_BRIDGE_I2C_ADDR
+        hex "I2C device address (7-bit)"
+        depends on S3_BRIDGE_HOST_I2C
+        range 0x08 0x77
+        default 0x4A
+        help
+            Must match the address configured in the grblHAL I2C stream
+            plugin. 0x4A avoids the I2C keypad (0x49) and EEPROMs (0x50-0x57).
 
 endmenu

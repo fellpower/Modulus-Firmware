@@ -1,11 +1,11 @@
 /*
- * ESP32-S3 ESP-NOW <-> UART Bridge — ESP-NOW link
+ * ESP32-S3 ESP-NOW <-> grblHAL bridge — ESP-NOW link
  *
- * Tab5 -> inbound queue -> worker -> uart_bridge_send -> grblHAL
- * grblHAL -> uart_rx_task -> outbound queue -> worker -> espnow_send_to_tab5
+ * Tab5 -> inbound queue -> worker -> host_link_send (UART or I2C) -> grblHAL
+ * grblHAL -> host link RX task -> outbound queue -> worker -> espnow_send_to_tab5
  */
 #include "espnow_link.h"
-#include "uart_bridge.h"
+#include "host_link.h"
 #include "halt_gpio.h"
 #include "bridge_config.h"
 #include "bridge_nvs.h"
@@ -205,7 +205,7 @@ static void learn_tab5_mac(const uint8_t* mac)
 }
 
 /*
- * Serialize all esp_now_send calls (UART path + MOD_ACK).
+ * Serialize all esp_now_send calls (grblHAL data + MOD_ACK).
  * Binary s_tx_done starts empty; on_sent Gives; we wait after send.
  * Drain stale Give so a prior timeout cannot complete this wait early.
  */
@@ -319,7 +319,7 @@ static void inbound_worker(void*)
         flush_pending_mod_ack();
         flush_pending_channel_change();
         if (xQueueReceive(s_inbound_q, &pkt, pdMS_TO_TICKS(20)) == pdTRUE) {
-            uart_bridge_send(pkt.data, pkt.len);
+            host_link_send(pkt.data, pkt.len);
         }
     }
 }
@@ -480,7 +480,10 @@ bool espnow_queue_to_tab5(const uint8_t* data, size_t len)
         return true;
     }
 
-    inbound_pkt_t junk;
+    /* Drop the oldest packet. Static: a second 1.5 KB packet on the caller's
+     * stack overflowed the UART/I2C RX task. Its contents are thrown away, so
+     * concurrent callers sharing it is harmless. */
+    static inbound_pkt_t junk;
     (void)xQueueReceive(s_outbound_q, &junk, 0);
     s_outbound_drops.fetch_add(1, std::memory_order_relaxed);
     return xQueueSend(s_outbound_q, &pkt, 0) == pdTRUE;
@@ -561,7 +564,7 @@ static void heartbeat_task(void*)
 {
     static const uint8_t heartbeat[] = BRIDGE_MOD_HEARTBEAT;
     for (;;) {
-        /* Side-band liveness only: never enters either UART queue. The normal
+        /* Side-band liveness only: never enters either data queue. The normal
          * ESP-NOW TX mutex serializes it with CNC traffic and OTA packets. */
         (void)espnow_send_to_tab5(heartbeat, BRIDGE_MOD_HEARTBEAT_LEN);
         vTaskDelay(pdMS_TO_TICKS(2000));

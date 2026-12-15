@@ -5,3 +5,7 @@
 CONFIG_S3_BRIDGE_BOARD_MINI1=n
 CONFIG_S3_BRIDGE_BOARD_XIAO=n
 CONFIG_S3_BRIDGE_BOARD_GENERIC=y
+
+# Background logging is off at runtime on this board; keep the image lean.
+CONFIG_LOG_DEFAULT_LEVEL_INFO=n
+CONFIG_LOG_DEFAULT_LEVEL_WARN=y
