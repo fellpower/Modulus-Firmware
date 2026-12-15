@@ -49,6 +49,8 @@ uint32_t i2c_link_frames_read(void);    /* frames grblHAL has read */
 uint32_t i2c_link_frames_written(void); /* frames grblHAL has written */
 uint32_t i2c_link_drops(void);          /* bytes dropped: queue full */
 uint32_t i2c_link_bad_frames(void);     /* malformed writes from grblHAL */
+uint32_t i2c_link_read_timeouts(void);  /* times grblHAL did not read within 250 ms */
+uint32_t i2c_link_timeout_lost(void);   /* line bytes dropped by those timeouts */
 
 #ifdef __cplusplus
 }

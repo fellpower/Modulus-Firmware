@@ -31,6 +31,7 @@
 #include <esp_attr.h>
 #include <esp_log.h>
 #include <esp_timer.h>
+#include <esp_rom_sys.h>
 #include <freertos/FreeRTOS.h>
 #include <freertos/queue.h>
 #include <freertos/semphr.h>
@@ -48,6 +49,8 @@ static constexpr size_t   kRtBufSize     = 64;    /* realtime bytes waiting */
 static constexpr size_t   kRxQueueDepth  = 32;    /* write frames from grblHAL */
 static constexpr size_t   kCoalesceMax   = 512;   /* grblHAL -> Tab5 batch size */
 static constexpr uint32_t kSlaveWriteMs  = 10;
+static constexpr uint32_t kReadTimeoutMs = 250;   /* KPSTR held this long unread: give up */
+static constexpr uint32_t kRestrobeUs    = 100;   /* KPSTR released this long before re-assert */
 
 typedef struct {
     uint8_t len;
@@ -75,6 +78,9 @@ static std::atomic<uint32_t> s_frames_written{0};
 static std::atomic<uint32_t> s_drops{0};
 static std::atomic<uint32_t> s_bad_frames{0};
 static std::atomic<uint32_t> s_rx_q_drops{0};
+static std::atomic<uint32_t> s_kpstr_since{0};    /* tick of the last assert or read */
+static std::atomic<uint32_t> s_read_timeouts{0};
+static std::atomic<uint32_t> s_timeout_lost{0};   /* line bytes dropped by read timeouts */
 
 /* ── KPSTR ───────────────────────────────────────────────────────────────── */
 
@@ -82,6 +88,7 @@ static std::atomic<uint32_t> s_rx_q_drops{0};
 static void kpstr_set_locked(bool assert)
 {
     const bool was = s_kpstr_low.exchange(assert, std::memory_order_relaxed);
+    if (assert && !was) s_kpstr_since.store(xTaskGetTickCount(), std::memory_order_relaxed);
     if (s_kpstr >= 0) gpio_set_level(static_cast<gpio_num_t>(s_kpstr), assert ? 0 : 1);
     if (was != assert) host_link_note_waiting(assert);
 }
@@ -138,6 +145,8 @@ static void tx_task(void *)
         /* grblHAL is stretched while we are here, so keep this path short. */
         if (ulTaskNotifyTake(pdTRUE, portMAX_DELAY) == 0) continue;
 
+        s_kpstr_since.store(xTaskGetTickCount(), std::memory_order_relaxed);  /* grblHAL is reading */
+
         size_t n = 0;
         bool more = false;
 
@@ -192,6 +201,40 @@ static void tx_task(void *)
     }
 }
 
+/* KPSTR held for kReadTimeoutMs without grblHAL reading: drop the waiting
+ * line data and release KPSTR, so a stuck or missed strobe does not hold the
+ * link forever. Realtime bytes (feed hold, reset, overrides) are kept and
+ * KPSTR is pulsed for a fresh edge. Called from rx_task, which wakes at least
+ * every 20 ms. */
+static void check_read_timeout(void)
+{
+    if (!s_kpstr_low.load(std::memory_order_relaxed)) return;
+    const TickType_t now = xTaskGetTickCount();
+    if (now - s_kpstr_since.load(std::memory_order_relaxed) < pdMS_TO_TICKS(kReadTimeoutMs)) return;
+
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    if (!s_kpstr_low.load(std::memory_order_relaxed) ||
+        xTaskGetTickCount() - s_kpstr_since.load(std::memory_order_relaxed) < pdMS_TO_TICKS(kReadTimeoutMs)) {
+        xSemaphoreGive(s_lock);                     /* read meanwhile */
+        return;
+    }
+    const size_t lost = xStreamBufferBytesAvailable(s_line);
+    (void)xStreamBufferReset(s_line);
+    const size_t rt = xStreamBufferBytesAvailable(s_rt);
+    kpstr_set_locked(false);
+    if (rt > 0) {
+        esp_rom_delay_us(kRestrobeUs);
+        if (s_dev) (void)i2c_slave_reset_tx_fifo(s_dev);
+        kpstr_set_locked(true);                     /* fresh edge, restarts the timer */
+    }
+    xSemaphoreGive(s_lock);
+
+    s_read_timeouts.fetch_add(1, std::memory_order_relaxed);
+    s_timeout_lost.fetch_add(static_cast<uint32_t>(lost), std::memory_order_relaxed);
+    ESP_LOGW(TAG, "grblHAL did not read for %lu ms: dropped %u bytes%s", (unsigned long)kReadTimeoutMs,
+             (unsigned)lost, rt ? ", realtime bytes kept, KPSTR re-asserted" : "");
+}
+
 /* ── grblHAL -> module ──────────────────────────────────────────────────── */
 
 static IRAM_ATTR bool on_receive(i2c_slave_dev_handle_t, const i2c_slave_rx_done_event_data_t *evt, void *)
@@ -221,6 +264,7 @@ static void rx_task(void *)
 
     for (;;) {
         espnow_flush_pending_ack();
+        check_read_timeout();
         const TickType_t wait = have ? pdMS_TO_TICKS(host_link_batch_ms()) : pdMS_TO_TICKS(20);
         if (xQueueReceive(s_rx_q, &f, wait ? wait : 1) == pdTRUE) {
             const uint8_t count = f.len ? f.data[0] : 0;
@@ -335,6 +379,8 @@ void i2c_link_reset_stats(void)
     s_drops.store(0, std::memory_order_relaxed);
     s_bad_frames.store(0, std::memory_order_relaxed);
     s_rx_q_drops.store(0, std::memory_order_relaxed);
+    s_read_timeouts.store(0, std::memory_order_relaxed);
+    s_timeout_lost.store(0, std::memory_order_relaxed);
 }
 
 uint8_t  i2c_link_addr(void)           { return CONFIG_S3_BRIDGE_I2C_ADDR; }
@@ -345,6 +391,8 @@ bool     i2c_link_kpstr_asserted(void) { return s_kpstr_low.load(std::memory_ord
 uint32_t i2c_link_frames_read(void)    { return s_frames_read.load(std::memory_order_relaxed); }
 uint32_t i2c_link_frames_written(void) { return s_frames_written.load(std::memory_order_relaxed); }
 uint32_t i2c_link_drops(void)          { return s_drops.load(std::memory_order_relaxed); }
+uint32_t i2c_link_read_timeouts(void) { return s_read_timeouts.load(std::memory_order_relaxed); }
+uint32_t i2c_link_timeout_lost(void)  { return s_timeout_lost.load(std::memory_order_relaxed); }
 uint32_t i2c_link_bad_frames(void)
 {
     return s_bad_frames.load(std::memory_order_relaxed) + s_rx_q_drops.load(std::memory_order_relaxed);

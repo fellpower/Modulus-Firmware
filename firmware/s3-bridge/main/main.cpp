@@ -104,7 +104,7 @@ static void print_link_health()
     uint32_t odrops = espnow_outbound_drops();
     uint32_t owait = espnow_outbound_pending();
 #if CONFIG_S3_BRIDGE_HOST_I2C
-    const uint32_t link_errs = i2c_link_drops() + i2c_link_bad_frames();
+    const uint32_t link_errs = i2c_link_drops() + i2c_link_bad_frames() + i2c_link_read_timeouts();
 #else
     const uint32_t link_errs = uart_link_rx_overruns() + uart_link_tx_fails();
 #endif
@@ -142,6 +142,10 @@ static void print_link_health()
     if (i2c_link_bad_frames() > 0) {
         printf("  I2C bad frames   : %lu\r\n", (unsigned long)i2c_link_bad_frames());
     }
+    if (i2c_link_read_timeouts() > 0) {
+        printf("  Read timeouts    : %lu, %lu bytes lost (grblHAL did not read in 250 ms)\r\n",
+               (unsigned long)i2c_link_read_timeouts(), (unsigned long)i2c_link_timeout_lost());
+    }
 #else
     printf("  UART RX buffered : %u bytes\r\n", (unsigned)uart_link_rx_buffered());
     if (uart_link_rx_overruns() > 0) {
@@ -173,6 +177,8 @@ static void print_status()
            (unsigned long)i2c_link_frames_read(), (unsigned long)i2c_link_frames_written());
     printf("  Drops / bad frms : %lu / %lu\r\n",
            (unsigned long)i2c_link_drops(), (unsigned long)i2c_link_bad_frames());
+    printf("  Read timeouts    : %lu (%lu bytes lost)\r\n",
+           (unsigned long)i2c_link_read_timeouts(), (unsigned long)i2c_link_timeout_lost());
 #else
     printf("  Host link        : UART%d\r\n", uart_link_port());
     printf("  UART baud        : %lu\r\n",   (unsigned long)uart_link_baud());
